@@ -40,3 +40,19 @@ g++ -std=c++11 -O2 -Wall -Wextra -pedantic sim.cpp -o sim.exe
 - [trace.csv](trace.csv) 记录每轮成员、预填充与解码时间、实际和预留缓存。[requests.csv](requests.csv) 记录每条请求的首次输出与完成时刻。
 - 独立的四请求两批 QUBO 实验枚举 20 位变量。对照 [矩阵](Q.csv)、[变量表](variables.csv) 和 [六个可行顺序](plans.csv)，最优顺序为 BD 后 AC。此结果限于这个离线算例。
 - 使用 Python 3.9+ 执行 python -B verify.py。脚本在临时目录运行已编译的 sim.exe，重建调度轨迹，核对 512 种输入长度和全部 QUBO 能量。保留仓库中的默认报表作为比对基准。
+
+## 长输入插队时，能否让正在生成的 A 少等一会儿？
+
+运行 `./sim.exe long.txt 2 1024 64`，最后一个参数限制全批每轮预填充的输入 token 总数，省略时维持原行为。结果写入 chunk_summary.csv、chunk_requests.csv 和 chunk_trace.csv。ids 包含仍在预填充的请求。decode_ms 为零表示这轮无人解码。运行 `python budgets.py` 可在临时目录复现实验并生成 [budgets.csv](budgets.csv)。
+
+|每轮上限|A 完成 ms|C 首 token ms|整组吞吐 token/s|
+|---:|---:|---:|---:|
+|512|18.86|16.24|371.15|
+|256|19.16|17.66|365.33|
+|128|15.51|20.38|321.68|
+|64|10.71|21.58|304.87|
+|32|8.31|23.98|276.02|
+
+A 只剩三次解码。把 C 的 512 个输入分成两块，A 仍要等完全部输入，还多付一次 0.30 ms 的启动成本。分成八块后，A 只需等前三块。若希望 A 在 12 ms 内结束，在表中满足条件的两档里，64 能让 C 更早得到首个 token。
+
+分块实验参考了 [CangLing-Cerulean 的课程项目](https://github.com/CangLing-Cerulean/llm-inference-simulator) 提出的分块 Prefill 对照思路。这里沿用本项目的 C++11 引擎、已知输出长度和全额 KV 预留，按接纳顺序分配输入预算，解码单独计时。所有数据均为仿真值。

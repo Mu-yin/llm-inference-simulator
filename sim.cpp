@@ -21,13 +21,18 @@ struct Job {
 };
 class Request {
     Job job;
-    int generated;
+    int generated, processed = 0;
     double start, first, finish;
 
 public:
     explicit Request(Job j) : job(j), generated(0), start(-1), first(-1), finish(-1) {}
     int limit() const { return job.input + job.output; }
-    int kv() const { return start < 0 ? 0 : job.input + generated; }
+    int kv() const { return processed + generated; }
+    bool ready() const { return processed == job.input; }
+    int prefill(int budget) {
+        int consumed = min(budget, job.input - processed);
+        processed += consumed;
+        return consumed; }
     bool done() const { return generated == job.output; }
     void admit(double t) {
         if (start >= 0 || t < job.arrival)
@@ -35,7 +40,7 @@ public:
         start = t;
     }
     void decode(double t) {
-        if (start < 0 || done())
+        if (start < 0 || !ready() || done())
             throw logic_error("invalid decode");
         if (++generated == 1)
             first = t;
@@ -132,11 +137,11 @@ ostream &operator<<(ostream &o, const Result &s) {
     return o << ',' << s.latency << ',' << s.p95 << ',' << s.peak;
 }
 class Engine {
-    int slots, capacity;
+    int slots, capacity, chunk;
 
 public:
-    Engine(int b, int c) : slots(b), capacity(c) {
-        if (b < 1 || b > 1024 || c < 1 || c > 10000000)
+    Engine(int b, int c, int budget = 10000000) : slots(b), capacity(c), chunk(budget) {
+        if (chunk < 1 || b < 1 || b > 1024 || c < 1 || c > 10000000)
             throw invalid_argument("invalid limits");
     }
     Result run(const vector<Job> &jobs, const Policy &policy, ostream *detail = nullptr,
@@ -179,16 +184,21 @@ public:
                 waiting.erase(waiting.begin() + k);
                 r[id].admit(now);
                 batch.add(id, r[id]);
-                input += jobs[id].input;
+
             }
             if (batch.ids.empty())
                 throw logic_error("stalled");
-            // Prefill of new requests blocks decode for the entire batch.
-            long long pre = input ? 600 + 50LL * input : 0;
-            int context = 0;
+            // Share a prefill budget in admission order. Only ready requests decode.
             for (int id : batch.ids)
-                context += r[id].kv();
-            long long step = 2000 + 240LL * batch.ids.size() + context;
+                input += r[id].prefill(chunk - input);
+            long long pre = input ? 600 + 50LL * input : 0;
+            int context = 0, decoding = 0;
+            for (int id : batch.ids)
+                if (r[id].ready()) {
+                    context += r[id].kv();
+                    ++decoding;
+                }
+            long long step = decoding ? 2000 + 240LL * decoding + context : 0;
             ticks += pre + step;
             now = double(ticks) / scale;
             ++s.rounds;
@@ -201,9 +211,11 @@ public:
             for (int id : batch.ids) {
                 if (trace)
                     *trace << id << ' ';
-                r[id].decode(now);
+                if (r[id].ready()) {
+                    r[id].decode(now);
+                    ++s.tokens;
+                }
                 used += r[id].kv();
-                ++s.tokens;
                 if (r[id].done())
                     ++completed;
                 else
@@ -579,15 +591,15 @@ void compareRefill() {
 int main(int argc, char **argv) {
     try {
         test();
-        if (argc != 1 && argc != 2 && argc != 4)
-            throw invalid_argument("sim [input.txt [batch KV]]");
+        if (argc != 1 && argc != 2 && argc != 4 && argc != 5)
+            throw invalid_argument("sim [input.txt [batch KV [prefill_budget]]]");
         if (argc == 2 && string(argv[1]) == "--qubo") {
             solveQubo();
             return 0;
         }
-        int b = argc == 4 ? parameter(argv[2]) : 8;
-        int k = argc == 4 ? parameter(argv[3]) : 1024;
-        Engine engine(b, k);
+        int b = argc >= 4 ? parameter(argv[2]) : 8;
+        int k = argc >= 4 ? parameter(argv[3]) : 1024;
+        Engine engine(b, k, argc == 5 ? parameter(argv[4]) : 10000000);
         bool custom = argc > 1;
         vector<Job> input;
         if (custom)
@@ -598,7 +610,7 @@ int main(int argc, char **argv) {
         ShortFirst h;
         FixedBatch fixedBatch;
         vector<const Policy *> policies = {&f, &fixedBatch, &c, &fill, &h};
-        string file = custom ? "custom_" : "";
+        string file = argc == 5 ? "chunk_" : custom ? "custom_" : "";
         ofstream summary(file + "summary.csv"), details(file + "requests.csv"),
             trace(file + "trace.csv");
         if (!summary || !details || !trace)
