@@ -1,0 +1,19 @@
+ready max_output_tokens prompt | quit
+accepted id=1
+admit id=1 at_us=728 elapsed_us=47
+first id=1 at_us=2407662 elapsed_us=2406981
+accepted id=2
+admit id=2 at_us=2476458 elapsed_us=68480
+first id=2 at_us=2494829 elapsed_us=86851
+done id=2 at_us=3012778 elapsed_us=604800 tokens=2 text="4"
+done id=1 at_us=4057909 elapsed_us=4057228 tokens=192 text="Once upon a time, in a small village nestled in the heart of the forest, there lived a dog named Whiskers. Whiskers was a curious and adventurous dog, always eager to explore the world around him. He was known for his love of adventure and his ability to outsmart any challenge he faced.\n\nOne day, while exploring the forest, Whiskers stumbled upon a small village. It was a peaceful village, with a small village square and a few houses. As he walked through the village, he noticed something strange. There were no houses or trees, only a few old trees and a small pond. Whiskers was curious and decided to investigate further.\n\nHe found a small wooden house and decided to stay there for the night. As he lay in bed, he heard a soft, low growl. Whiskers was startled and quickly got up to investigate. He found a small, dark hole in the ground and decided to"
+accepted id=3
+admit id=3 at_us=4158407 elapsed_us=22
+first id=3 at_us=4171832 elapsed_us=13447
+done id=3 at_us=4177331 elapsed_us=18946 tokens=2 text=" Rome"
+accepted id=4
+admit id=4 at_us=4177610 elapsed_us=32
+first id=4 at_us=4190486 elapsed_us=12908
+done id=4 at_us=4201151 elapsed_us=23573 tokens=3 text="Red."
+closed
+PASS: mid-generation submit, idle wake, slot reuse, drain, exactly one completion per ID

@@ -1,0 +1,23 @@
+cmake_minimum_required(VERSION 3.16)
+project(llm_sim LANGUAGES CXX)
+
+find_package(Threads REQUIRED)
+add_library(llm_engine src/engine.cpp src/online.cpp src/batch_builder.cpp src/metrics.cpp
+    src/scheduler.cpp src/qubo.cpp src/offline_qubo.cpp src/calibrated.cpp)
+target_link_libraries(llm_engine PUBLIC Threads::Threads)
+target_include_directories(llm_engine PUBLIC include)
+target_compile_features(llm_engine PUBLIC cxx_std_17)
+set_target_properties(llm_engine PROPERTIES CXX_EXTENSIONS OFF)
+
+add_executable(llm_sim src/main.cpp)
+target_link_libraries(llm_sim PRIVATE llm_engine)
+if(WIN32)
+    target_link_libraries(llm_sim PRIVATE shell32)
+endif()
+
+include(CTest)
+if(BUILD_TESTING)
+    add_executable(engine_tests tests/engine_tests.cpp)
+    target_link_libraries(engine_tests PRIVATE llm_engine)
+    add_test(NAME engine_tests COMMAND engine_tests)
+endif()

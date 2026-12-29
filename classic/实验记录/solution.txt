@@ -1,0 +1,4 @@
+offset 6000.000000
+bits (index 0 first) 00000001000001000000
+minimum total ms 88.990500
+mean ms 22.247625
